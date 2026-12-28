@@ -2,7 +2,7 @@
 <style>
 :root{color-scheme:dark;--bg:#0b0e11;--tile:#151a1f;--ink:#f2f5f7;--ink2:#a3afb9;--grid:#2b333a;--s1:#3987e5;--s2:#d95926;--bad:#ff7b61}
 *{box-sizing:border-box;margin:0}
-body{height:100vh;background:var(--bg);color:var(--ink);font-family:-apple-system,system-ui,sans-serif;font-variant-numeric:tabular-nums;padding:2vh 2vw;display:grid;grid-template-rows:auto 1.2fr 1fr;gap:1.8vh;overflow:hidden}
+body{min-height:100vh;background:var(--bg);color:var(--ink);font-family:-apple-system,system-ui,sans-serif;font-variant-numeric:tabular-nums;padding:2vh 2vw;display:grid;grid-template-rows:auto 45vh 37vh auto;gap:1.8vh;}
 header{display:flex;align-items:center;font-size:2.7vh;gap:1.2vw}#light{margin:0 auto}
 #status::before{content:"";display:inline-block;width:1.7vh;height:1.7vh;border-radius:50%;background:#e8a33d;margin-right:1vh}#status.live::before{background:#3fc27f}
 button{font:inherit;color:inherit;background:#1b2127;border:0;border-radius:1vh;padding:.8vh 1.5vh;cursor:pointer}button:focus-visible{outline:2px solid var(--s1)}
@@ -14,14 +14,18 @@ button{font:inherit;color:inherit;background:#1b2127;border:0;border-radius:1vh;
 .chart{flex:1;min-height:0;position:relative}.chart svg{position:absolute;inset:0;width:100%;height:100%}
 svg text{fill:var(--ink2);font-size:12px}
 #tip{position:fixed;pointer-events:none;background:#252d34;border-radius:8px;padding:6px 10px;font-size:14px;display:none;white-space:pre}
-#table{display:none;overflow:auto;grid-row:2/4;background:var(--tile);border-radius:1.8vh}table{width:100%;border-collapse:collapse;font-size:16px}th,td{text-align:right;padding:6px 14px}th{position:sticky;top:0;background:var(--tile);color:var(--ink2);font-weight:500}
-.tab #table{display:block}.tab .row{display:none}
+#table{display:none;overflow:auto;height:88vh;grid-row:2/4;background:var(--tile);border-radius:1.8vh}table{width:100%;border-collapse:collapse;font-size:16px}th,td{text-align:right;padding:6px 14px}th{position:sticky;top:0;background:var(--tile);color:var(--ink2);font-weight:500}
+.tab #table{display:block}.tab .row,.tab #more{display:none}
+#more h2{font-size:2.5vh;font-weight:600;margin:2.4vh 0 1.2vh}.cells{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px}
+.cell{background:var(--tile);border-radius:14px;padding:12px 14px;min-width:0}.cell b{display:block;font-size:30px;font-weight:600;line-height:1.25;overflow-wrap:anywhere}.cell.long b{font-size:20px;line-height:1.5}
+.cell span{color:var(--ink2);font-size:15px}.cell .unit{font-size:15px}.cell svg{display:block;width:100%;height:34px;margin-top:6px}.cell.stale b{color:#6b7680}.cell.warn b{color:var(--bad)}
 </style></head><body>
 <header><span id="status">Starting</span><span id="light"></span><button id="range"></button><button id="view">Table</button><button id="units"></button></header>
-<section class="row big" id="a"></section><section class="row small" id="b"></section><div id="table"></div><div id="tip"></div>
+<section class="row big" id="a"></section><section class="row small" id="b"></section><div id="table"></div><section id="more"></section><div id="tip"></div>
 <script>
 const $=i=>document.getElementById(i),load=(k,d)=>{try{return localStorage[k]??d}catch{return d}},save=(k,v)=>{try{localStorage[k]=v}catch{}};
 let us=load("units","metric")==="us",mins=+load("mins",5),hist={now:0,keys:[],rows:[]},view=[];
+const UNIT={loop:"code",map:"kPa",baro:"kPa",lambda:"ratio",lambda_goal:"ratio",rail:"bar",intake:"°C",outside:"°C",cat_temp:"°C",cat_temp2:"°C",timing:"°",o2_rear:"V",tank_pa:"Pa"};
 const T=()=>[ // id, title, row, unit, digits, axis low, axis high, step, series
  ["rpm","Engine speed","a","rpm",0,0,3000,1000,[["rpm",v=>v]]],
  ["speed","Speed","a",us?"mph":"km/h",0,0,us?40:60,20,[["speed",v=>us?v*.621371:v]]],
@@ -39,15 +43,29 @@ $("view").onclick=()=>{document.body.classList.toggle("tab");labels();draw()};la
 function put(id,v,note="",warn=false){const [,,,unit,digits]=T().find(t=>t[0]===id),t=$(id),ok=v!==null;
  t.className="tile"+(ok?"":" stale")+(ok&&warn?" warn":"");t.querySelector(".num").innerHTML=ok?`${v.toFixed(digits).replace(/^-0(\.0)?$/,"0$1")}<span class="unit">${unit}</span>`:"--";t.querySelector(".note").innerHTML=ok?note:""}
 async function tick(){let d;try{d=await(await fetch("/data",{signal:AbortSignal.timeout(2000)})).json()}catch{d={status:"Dashboard stopped",values:{},age:{},mil:null}}
- const g=k=>k in d.values&&d.age[k]<6?d.values[k]:null,s=$("status");s.textContent=d.status;s.className=d.status==="Live"?"live":"";
+ const g=k=>k in d.values&&d.age[k]<(k==="coolant"||k==="volts"||k==="fuel"?30:6)?d.values[k]:null,s=$("status");s.textContent=d.status;s.className=d.status==="Live"?"live":"";
  $("light").textContent=d.mil===null?"Check engine: not read yet":d.mil||d.codes?`CHECK ENGINE: ${d.codes} code${d.codes===1?"":"s"}`:"Check engine light off";$("light").style.color=d.mil||d.codes?"var(--bad)":"";
  const r=g("rpm"),k=g("speed"),c=g("coolant"),v=g("volts"),a=g("stft"),b=g("ltft"),run=r>400,low=run&&v<12.5,high=run&&v>15.2;
  put("rpm",r);put("speed",k===null?null:us?k*.621371:k);put("coolant",c===null?null:us?c*1.8+32:c,c>=110?"Too hot":c<70?"Warming up":"Normal",c>=110);
  put("volts",v,!run?"Engine off":low?"Low":high?"High":"Normal",low||high);put("fuel",g("fuel"));put("load",g("load"));
- const t=a===null||b===null?null:a+b;put("trim",t,'<i class="key" style="background:var(--s1)"></i>Short &nbsp;<i class="key" style="background:var(--s2)"></i>Long',Math.abs(t)>20);setTimeout(tick,250)}
+ const t=a===null||b===null?null:a+b;put("trim",t,'<i class="key" style="background:var(--s1)"></i>Short &nbsp;<i class="key" style="background:var(--s2)"></i>Long',Math.abs(t)>20);more(d);setTimeout(tick,250)}
+// every other reading: key, name, unit, digits
+const MORE=[["Fuel and air",[["loop","Fuel control","",0],["rail","Injector fuel pressure","bar",1],["lambda","Air-fuel ratio, measured","λ",3],["lambda_goal","Air-fuel ratio, target","λ",3],["map","Manifold pressure","kPa",0],["purge","Fuel vapour valve","%",0],["tank_pa","Fuel tank pressure","Pa",0],["timing","Ignition timing","°",1],["abs_load","Absolute load","%",0],["stft_rear","Rear trim, short","%",1],["ltft_rear","Rear trim, long","%",1]]],
+ ["Throttle and pedal",[["throttle","Throttle","%",0],["throttle_goal","Throttle, target","%",0],["throttle_rel","Throttle, relative","%",0],["throttle_b","Throttle sensor B","%",0],["pedal_d","Pedal sensor D","%",0],["pedal_e","Pedal sensor E","%",0]]],
+ ["Temperatures and exhaust",[["intake","Intake air","T",0],["outside","Outside air","T",0],["cat_temp","Catalytic converter 1","T",0],["cat_temp2","Catalytic converter 2","T",0],["o2_rear","Rear oxygen sensor","V",2],["baro","Air pressure","kPa",0]]]];
+const LOOP={1:"Open, warming up",2:"Closed, normal",4:"Open, load or coasting",8:"Open, fault",16:"Closed, sensor fault"};
+const CHECK=[["codes","Stored codes"],["pending","Pending codes"],["permanent","Permanent codes"],["misfires","Misfires, cylinders 1 to 4"],["since_clear","Since codes were cleared"],["light_on","Driven with light on"],["run_time","Since engine start"],["time","Last checked"]];
+const deg=v=>us?v*1.8+32:v,cell=(id,n)=>`<div class="cell stale" id="m_${id}"><span>${n}</span><b>--</b>`;
+$("more").innerHTML=MORE.map(([h,c])=>`<h2>${h}</h2><div class="cells">${c.map(([k,n])=>cell(k,n)+"<svg></svg></div>").join("")}</div>`).join("")+`<h2>Codes and self-checks</h2><div class="cells">${CHECK.map(([k,n])=>cell("c_"+k,n)+"</div>").join("")}</div>`;
+function more(d){for(const [,c] of MORE)for(const [k,,unit,dg] of c){const el=$("m_"+k),v=k in d.values&&d.age[k]<40?d.values[k]:null,t=unit==="T";el.className="cell"+(v===null?" stale":"")+(k==="loop"?" long"+(v>=8?" warn":""):"");
+  el.querySelector("b").innerHTML=v===null?"--":k==="loop"?LOOP[v]||`Code ${v}`:`${(t?deg(v):v).toFixed(dg)}<span class="unit"> ${t?us?"°F":"°C":unit}</span>`}
+ for(const [k] of CHECK){const el=$("m_c_"+k),v=d.check?.[k];el.className="cell long"+(v==null?" stale":"")+(d.check?.warn?.includes(k)?" warn":"");el.querySelector("b").textContent=v??"--"}}
+function sparks(){if(!hist.rows.length)return;const end=hist.now,start=end-mins*60;for(const [,c] of MORE)for(const [k] of c){const i=hist.keys.indexOf(k),r=view.filter(r=>r[i]!=null),svg=$("m_"+k).querySelector("svg");if(r.length<2){svg.innerHTML="";continue}
+  let lo=Math.min(...r.map(x=>x[i])),hi=Math.max(...r.map(x=>x[i]));const mid=(lo+hi)/2,min=k.startsWith("lambda")?.02:k==="o2_rear"?.2:2;if(hi-lo<min)lo=mid-min/2,hi=mid+min/2;
+  svg.setAttribute("viewBox","0 0 200 34");svg.setAttribute("preserveAspectRatio","none");svg.innerHTML=`<path fill="none" stroke="var(--s1)" stroke-width="2" vector-effect="non-scaling-stroke" d="${r.map((x,n)=>(n&&x[0]-r[n-1][0]<4?"L":"M")+((x[0]-start)/(end-start)*200).toFixed(1)+" "+(32-(x[i]-lo)/(hi-lo)*30).toFixed(1)).join("")}"/>`}}
 const pad={l:46,r:8,t:8,b:20};
 function draw(hover){const end=hist.now,start=end-mins*60;view=hist.rows.filter(r=>r[0]>=start);
- if(document.body.classList.contains("tab"))return table();
+ if(document.body.classList.contains("tab"))return table();sparks();
  for(const [id,,,,,lo0,hi0,step0,series] of T()){const el=$(id).querySelector(".chart"),W=el.clientWidth,H=el.clientHeight;if(W<60||H<40)continue;
   const get=([k,f])=>{const i=hist.keys.indexOf(k);return view.map(r=>r[i]==null?null:f(r[i]))},data=series.map(get),all=data.flat().filter(v=>v!==null);
   const lo=Math.min(lo0,Math.floor(Math.min(...all,lo0)/step0)*step0),hi=Math.max(hi0,Math.ceil(Math.max(...all,hi0)/step0)*step0);
@@ -66,6 +84,7 @@ function tip(id,el,e){if(!view.length)return;const b=el.getBoundingClientRect(),
  $("tip").textContent=series.map(([k,f,n])=>{const v=view[i][hist.keys.indexOf(k)];return(v==null?"--":f(v).toFixed(dg)+" "+unit)+(n?"  "+n:"")}).join("\n")+"\n"+clock(view[i][0]);
  const p=$("tip").style;p.display="block";p.left=Math.min(e.clientX+14,innerWidth-150)+"px";p.top=Math.max(8,e.clientY-60)+"px"}
 function table(){const cols=T().flatMap(([,title,,unit,dg,,,,s])=>s.map(([k,f,n])=>[n?`${n} trim`:title,unit,dg,k,f]));
+ const have=new Set(cols.map(c=>c[3]));for(const k of hist.keys)if(k!=="t"&&!have.has(k))cols.push([MORE.flatMap(g=>g[1]).find(m=>m[0]===k)?.[1]||k,UNIT[k]||"%",k.startsWith("lambda")?3:1,k,v=>v]);
  $("table").innerHTML="<table><tr><th>Time</th>"+cols.map(c=>`<th>${c[0]} (${c[1]})</th>`).join("")+"</tr>"+view.slice().reverse().map(r=>`<tr><td>${clock(r[0])}</td>`+cols.map(([,,dg,k,f])=>{const v=r[hist.keys.indexOf(k)];return`<td>${v==null?"--":f(v).toFixed(dg)}</td>`}).join("")+"</tr>").join("")+"</table>"}
 async function pull(){try{hist=await(await fetch("/history",{signal:AbortSignal.timeout(3000)})).json();if($("tip").style.display!=="block")draw()}catch{}setTimeout(pull,1000)}
 addEventListener("resize",()=>draw());tick();pull();

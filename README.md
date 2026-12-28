@@ -6,14 +6,21 @@ Free live gauges, graphs and trip logs on your computer, using a BlueDriver OBD2
 
 ## Features
 - Engine speed, road speed, coolant, voltage, fuel level, engine load and fuel trims
+- 23 more on the same page when the car supports them: injector fuel pressure, air-fuel ratio, manifold pressure, fuel control status, vapour valve, throttle, pedal, ignition timing, catalytic converter temperatures and others
+- Stored, pending and permanent codes, plus misfire counts per cylinder, checked on connecting, when standing and when the engine stops
 - Graphs of the last 1, 5 or 15 minutes, with exact values when you point at them
 - Check engine light and code count
 - A CSV log of every run, and replay of any log without the car
+- A drive review from any log: fuel trims, fuel pressure under load, battery and charging
 - km/h and °C, or mph and °F
 
 It only reads. It never clears codes or changes anything in the car.
 
+![Every reading on one page](docs/all-readings.png)
+
 ![Table view](docs/table.png)
+
+Screenshots use made-up data.
 
 ## Status
 Early version, tested on one car (2013 Hyundai Sonata) with one reader (LSB2) on one Mac. Windows and Linux might work but are untested. Reports are welcome in Issues; please leave out your VIN.
@@ -38,11 +45,14 @@ Then:
 
 Replay a log: `.venv/bin/python gauges.py --replay logs/your-trip.csv`
 
+Review a drive: `python3 analyse.py logs/your-trip.csv`
+
 ## Safety
 Don't look at or operate this while driving. Never idle an engine in a closed garage. This is a hobby tool, not a replacement for a mechanic.
 
 ## Limits
-- Shows how many codes there are, not which ones. Use the BlueDriver app for that.
+- Codes are counted and shown as raw bytes, not translated. Use the BlueDriver app for the names.
+- The fuel trim, code and misfire checks assume a four-cylinder, single-bank engine.
 - Doesn't cover ABS, airbags or other modules.
 - A reading your car doesn't support shows as `--`.
 
