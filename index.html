@@ -1,0 +1,72 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Car gauges</title>
+<style>
+:root{color-scheme:dark;--bg:#0b0e11;--tile:#151a1f;--ink:#f2f5f7;--ink2:#a3afb9;--grid:#2b333a;--s1:#3987e5;--s2:#d95926;--bad:#ff7b61}
+*{box-sizing:border-box;margin:0}
+body{height:100vh;background:var(--bg);color:var(--ink);font-family:-apple-system,system-ui,sans-serif;font-variant-numeric:tabular-nums;padding:2vh 2vw;display:grid;grid-template-rows:auto 1.2fr 1fr;gap:1.8vh;overflow:hidden}
+header{display:flex;align-items:center;font-size:2.7vh;gap:1.2vw}#light{margin:0 auto}
+#status::before{content:"";display:inline-block;width:1.7vh;height:1.7vh;border-radius:50%;background:#e8a33d;margin-right:1vh}#status.live::before{background:#3fc27f}
+button{font:inherit;color:inherit;background:#1b2127;border:0;border-radius:1vh;padding:.8vh 1.5vh;cursor:pointer}button:focus-visible{outline:2px solid var(--s1)}
+.row{display:grid;gap:1.3vw;min-height:0}.big{grid-template-columns:1fr 1fr}.small{grid-template-columns:repeat(5,1fr)}
+.tile{background:var(--tile);border-radius:1.8vh;padding:1.4vh 1.1vw;display:flex;flex-direction:column;min-width:0;min-height:0}
+.name{color:var(--ink2);font-size:2.5vh}.num{font-weight:600;line-height:1.15;white-space:nowrap}.big .num{font-size:12vh}.small .num{font-size:6.6vh}
+.unit{color:var(--ink2);font-size:.42em;margin-left:.25em}.note{font-size:2vh;color:var(--ink2);height:1.4em;white-space:nowrap}
+.key{display:inline-block;width:1.2em;height:2px;vertical-align:middle;margin-right:.3em}.warn .num,.warn .note{color:var(--bad)}.stale .num{color:#6b7680}
+.chart{flex:1;min-height:0;position:relative}.chart svg{position:absolute;inset:0;width:100%;height:100%}
+svg text{fill:var(--ink2);font-size:12px}
+#tip{position:fixed;pointer-events:none;background:#252d34;border-radius:8px;padding:6px 10px;font-size:14px;display:none;white-space:pre}
+#table{display:none;overflow:auto;grid-row:2/4;background:var(--tile);border-radius:1.8vh}table{width:100%;border-collapse:collapse;font-size:16px}th,td{text-align:right;padding:6px 14px}th{position:sticky;top:0;background:var(--tile);color:var(--ink2);font-weight:500}
+.tab #table{display:block}.tab .row{display:none}
+</style></head><body>
+<header><span id="status">Starting</span><span id="light"></span><button id="range"></button><button id="view">Table</button><button id="units"></button></header>
+<section class="row big" id="a"></section><section class="row small" id="b"></section><div id="table"></div><div id="tip"></div>
+<script>
+const $=i=>document.getElementById(i),load=(k,d)=>{try{return localStorage[k]??d}catch{return d}},save=(k,v)=>{try{localStorage[k]=v}catch{}};
+let us=load("units","metric")==="us",mins=+load("mins",5),hist={now:0,keys:[],rows:[]},view=[];
+const T=()=>[ // id, title, row, unit, digits, axis low, axis high, step, series
+ ["rpm","Engine speed","a","rpm",0,0,3000,1000,[["rpm",v=>v]]],
+ ["speed","Speed","a",us?"mph":"km/h",0,0,us?40:60,20,[["speed",v=>us?v*.621371:v]]],
+ ["coolant","Coolant","b",us?"°F":"°C",0,us?100:40,us?250:120,us?50:40,[["coolant",v=>us?v*1.8+32:v]]],
+ ["volts","Voltage","b","V",1,11,16,1,[["volts",v=>v]]],
+ ["fuel","Fuel level","b","%",0,0,100,50,[["fuel",v=>v]]],
+ ["load","Engine load","b","%",0,0,100,50,[["load",v=>v]]],
+ ["trim","Fuel trim, total","b","%",1,-20,20,10,[["stft",v=>v,"Short"],["ltft",v=>v,"Long"]]]];
+for(const [id,title,row] of T()){const t=document.createElement("div");t.id=id;t.className="tile";t.innerHTML=`<div class="name">${title}</div><div class="num"></div><div class="note"></div><div class="chart"></div>`;$(row).append(t);
+ const c=t.querySelector(".chart");c.onpointermove=e=>tip(id,c,e);c.onpointerleave=()=>{$("tip").style.display="none";draw()}}
+function labels(){$("units").textContent=us?"mph, °F":"km/h, °C";$("range").textContent=`Last ${mins} min`;$("view").textContent=document.body.classList.contains("tab")?"Graphs":"Table"}
+$("units").onclick=()=>{us=!us;save("units",us?"us":"metric");labels();draw()};
+$("range").onclick=()=>{mins={1:5,5:15,15:1}[mins];save("mins",mins);labels();draw()};
+$("view").onclick=()=>{document.body.classList.toggle("tab");labels();draw()};labels();
+function put(id,v,note="",warn=false){const [,,,unit,digits]=T().find(t=>t[0]===id),t=$(id),ok=v!==null;
+ t.className="tile"+(ok?"":" stale")+(ok&&warn?" warn":"");t.querySelector(".num").innerHTML=ok?`${v.toFixed(digits).replace(/^-0(\.0)?$/,"0$1")}<span class="unit">${unit}</span>`:"--";t.querySelector(".note").innerHTML=ok?note:""}
+async function tick(){let d;try{d=await(await fetch("/data",{signal:AbortSignal.timeout(2000)})).json()}catch{d={status:"Dashboard stopped",values:{},age:{},mil:null}}
+ const g=k=>k in d.values&&d.age[k]<6?d.values[k]:null,s=$("status");s.textContent=d.status;s.className=d.status==="Live"?"live":"";
+ $("light").textContent=d.mil===null?"Check engine: not read yet":d.mil||d.codes?`CHECK ENGINE: ${d.codes} code${d.codes===1?"":"s"}`:"Check engine light off";$("light").style.color=d.mil||d.codes?"var(--bad)":"";
+ const r=g("rpm"),k=g("speed"),c=g("coolant"),v=g("volts"),a=g("stft"),b=g("ltft"),run=r>400,low=run&&v<12.5,high=run&&v>15.2;
+ put("rpm",r);put("speed",k===null?null:us?k*.621371:k);put("coolant",c===null?null:us?c*1.8+32:c,c>=110?"Too hot":c<70?"Warming up":"Normal",c>=110);
+ put("volts",v,!run?"Engine off":low?"Low":high?"High":"Normal",low||high);put("fuel",g("fuel"));put("load",g("load"));
+ const t=a===null||b===null?null:a+b;put("trim",t,'<i class="key" style="background:var(--s1)"></i>Short &nbsp;<i class="key" style="background:var(--s2)"></i>Long',Math.abs(t)>20);setTimeout(tick,250)}
+const pad={l:46,r:8,t:8,b:20};
+function draw(hover){const end=hist.now,start=end-mins*60;view=hist.rows.filter(r=>r[0]>=start);
+ if(document.body.classList.contains("tab"))return table();
+ for(const [id,,,,,lo0,hi0,step0,series] of T()){const el=$(id).querySelector(".chart"),W=el.clientWidth,H=el.clientHeight;if(W<60||H<40)continue;
+  const get=([k,f])=>{const i=hist.keys.indexOf(k);return view.map(r=>r[i]==null?null:f(r[i]))},data=series.map(get),all=data.flat().filter(v=>v!==null);
+  const lo=Math.min(lo0,Math.floor(Math.min(...all,lo0)/step0)*step0),hi=Math.max(hi0,Math.ceil(Math.max(...all,hi0)/step0)*step0);
+  let step=step0;while((hi-lo)/step>Math.max(2,Math.floor((H-28)/24)))step*=2;
+  const x=t=>pad.l+(t-start)/(end-start)*(W-pad.l-pad.r),y=v=>pad.t+(hi-v)/(hi-lo)*(H-pad.t-pad.b);let o="";
+  for(let v=Math.ceil(lo/step)*step;v<=hi+1e-9;v+=step)o+=`<line x1="${pad.l}" x2="${W-pad.r}" y1="${y(v)}" y2="${y(v)}" stroke="var(--grid)"/><text x="${pad.l-6}" y="${y(v)+4}" text-anchor="end">${v.toLocaleString("en-US")}</text>`;
+  o+=`<text x="${pad.l}" y="${H-4}">-${mins} min</text><text x="${W-pad.r}" y="${H-4}" text-anchor="end">now</text>`;
+  data.forEach((vals,n)=>{let path="",prev=null;vals.forEach((v,i)=>{if(v===null){prev=null;return}const t=view[i][0];path+=(prev===null||t-prev>4?"M":"L")+x(t).toFixed(1)+" "+y(v).toFixed(1);prev=t});
+   o+=`<path d="${path}" fill="none" stroke="var(--s${n+1})" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+   if(hover?.id===id&&vals[hover.i]!=null)o+=`<circle cx="${x(view[hover.i][0])}" cy="${y(vals[hover.i])}" r="4" fill="var(--s${n+1})" stroke="var(--tile)" stroke-width="2"/>`});
+  if(hover?.id===id)o+=`<line x1="${x(view[hover.i][0])}" x2="${x(view[hover.i][0])}" y1="${pad.t}" y2="${H-pad.b}" stroke="var(--ink2)"/>`;
+  el.innerHTML=`<svg role="img" aria-label="${id} over the last ${mins} minutes">${o}</svg>`}}
+const clock=t=>new Date(t*1000).toLocaleTimeString();
+function tip(id,el,e){if(!view.length)return;const b=el.getBoundingClientRect(),t=hist.now-mins*60+(e.clientX-b.left-pad.l)/(b.width-pad.l-pad.r)*mins*60;
+ let i=0;view.forEach((r,n)=>{if(Math.abs(r[0]-t)<Math.abs(view[i][0]-t))i=n});draw({id,i});const [,,,unit,dg,,,,series]=T().find(q=>q[0]===id);
+ $("tip").textContent=series.map(([k,f,n])=>{const v=view[i][hist.keys.indexOf(k)];return(v==null?"--":f(v).toFixed(dg)+" "+unit)+(n?"  "+n:"")}).join("\n")+"\n"+clock(view[i][0]);
+ const p=$("tip").style;p.display="block";p.left=Math.min(e.clientX+14,innerWidth-150)+"px";p.top=Math.max(8,e.clientY-60)+"px"}
+function table(){const cols=T().flatMap(([,title,,unit,dg,,,,s])=>s.map(([k,f,n])=>[n?`${n} trim`:title,unit,dg,k,f]));
+ $("table").innerHTML="<table><tr><th>Time</th>"+cols.map(c=>`<th>${c[0]} (${c[1]})</th>`).join("")+"</tr>"+view.slice().reverse().map(r=>`<tr><td>${clock(r[0])}</td>`+cols.map(([,,dg,k,f])=>{const v=r[hist.keys.indexOf(k)];return`<td>${v==null?"--":f(v).toFixed(dg)}</td>`}).join("")+"</tr>").join("")+"</table>"}
+async function pull(){try{hist=await(await fetch("/history",{signal:AbortSignal.timeout(3000)})).json();if($("tip").style.display!=="block")draw()}catch{}setTimeout(pull,1000)}
+addEventListener("resize",()=>draw());tick();pull();
+</script></body></html>
